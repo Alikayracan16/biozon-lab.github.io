@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tıbbi Bitkiler & Antimikrobiyal Testler - 3D Video Sunum</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        #three-container canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4">
+
+    <!-- 3D Video Oynatıcı Çerçevesi -->
+    <div class="w-full max-w-5xl bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl flex flex-col">
+        
+        <!-- Üst Bilgi -->
+        <div class="px-5 py-3 bg-slate-900/90 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2.5">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+                <h1 class="text-sm sm:text-base font-bold text-white">Brifing Raporu: 3D İnteraktif Video Sunumu</h1>
+            </div>
+            <div class="flex items-center gap-2">
+                <span class="text-[11px] text-slate-400 hidden sm:inline">Kamerayı döndürmek için sürükleyin</span>
+                <span id="scene-indicator" class="text-xs font-mono text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                    Sahne 1 / 7
+                </span>
+            </div>
+        </div>
+
+        <!-- 3D Video Sahnesi (16:9 Three.js + HUD) -->
+        <div class="relative w-full aspect-video bg-slate-950 overflow-hidden select-none" id="video-container">
+            <!-- Three.js 3D Render Alanı -->
+            <div id="three-container" class="absolute inset-0 cursor-grab active:cursor-grabbing"></div>
+
+            <!-- 3D Objelerin Üzerindeki Dinamik Etiketler -->
+            <div id="labels-container" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+
+            <!-- HUD (Bilgi Katmanı) -->
+            <div id="hud-overlay" class="absolute inset-0 pointer-events-none p-6 sm:p-10 flex flex-col justify-between transition-opacity duration-500">
+                <div>
+                    <div id="hud-tag" class="text-xs sm:text-sm font-bold tracking-wider uppercase text-emerald-400 mb-1">
+                        WHO VERİLERİ & DOĞAL MİRAS
+                    </div>
+                    <h2 id="hud-title" class="text-xl sm:text-3xl font-extrabold text-white drop-shadow-md max-w-2xl">
+                        Tıbbi ve Aromatik Bitkilerin Biyoaktif Gücü
+                    </h2>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <!-- Belgesel Tarzı Alt Yazı / Anlatım Çubuğu -->
+                    <div id="hud-subtitle" class="bg-slate-950/70 backdrop-blur-md border-l-4 border-emerald-500 px-4 py-2.5 rounded-r-xl max-w-2xl text-xs sm:text-sm text-slate-200 shadow-lg">
+                        Dünya Sağlık Örgütü verilerine göre tedavi amacıyla kullanılan 20.000 civarında tıbbi bitki bulunmaktadır.
+                    </div>
+
+                    <!-- Sahne Özel Alt Bilgi Kartları -->
+                    <div id="hud-cards" class="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl">
+                        <!-- JS ile dinamik doldurulacak -->
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Başlatma Katmanı -->
+            <div id="start-overlay" class="absolute inset-0 bg-slate-950/80 backdrop-blur-sm flex flex-col items-center justify-center gap-4 z-20 cursor-pointer">
+                <div class="w-16 h-16 rounded-full bg-emerald-500 hover:bg-emerald-400 text-slate-950 flex items-center justify-center shadow-lg shadow-emerald-500/30 transition transform hover:scale-105">
+                    <svg class="w-8 h-8 ml-1" fill="currentColor" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+                </div>
+                <p class="text-sm font-medium text-slate-200">3D Video Sunumu Başlatmak İçin Tıklayın</p>
+            </div>
+        </div>
+
+        <!-- Video Kontrolleri -->
+        <div class="p-4 bg-slate-900 border-t border-slate-800 flex flex-col gap-3">
+            <!-- İlerleme Çubuğu -->
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden cursor-pointer" id="progress-track">
+                <div id="progress-bar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-400 w-0 transition-all duration-100"></div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <button id="play-pause-btn" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+                        <span id="play-icon">▶ Oynat</span>
+                    </button>
+                    <button id="restart-btn" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition cursor-pointer">
+                        ↺ Başa Sar
+                    </button>
+                </div>
+
+                <!-- Sahne Hızlı Geçiş Butonları -->
+                <div class="flex flex-wrap items-center gap-1.5">
+                    <button onclick="jumpToScene(0)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">1. Giriş</button>
+                    <button onclick="jumpToScene(1)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">2. Fitokimya</button>
+                    <button onclick="jumpToScene(2)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">3. Endüstri</button>
+                    <button onclick="jumpToScene(3)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">4. 3D Petri</button>
+                    <button onclick="jumpToScene(4)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">5. Dilüsyon</button>
+                    <button onclick="jumpToScene(5)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">6. Time-Kill</button>
+                    <button onclick="jumpToScene(6)" class="px-2.5 py-1 rounded-lg text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 cursor-pointer transition">7. Sonuç</button>
+                </div>
+
+                <div class="text-xs font-mono text-slate-400" id="time-display">00:00 / 01:10</div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. SAHNE VERİLERİ (RAPORDAN - DETAYLANDIRILMIŞ 7 SAHNE) ---
+        const SCENES_DATA = [
+            {
+                tag: 'WHO VERİLERİ & DOĞAL MİRAS',
+                title: 'Tıbbi ve Aromatik Bitkilerin Biyoaktif Gücü',
+                subtitle: 'Dünya Sağlık Örgütü verilerine göre tedavi amacıyla kullanılan 20.000 civarında tıbbi bitki bulunmaktadır.',
+                camPos: { x: 0, y: 2.2, z: 9.2 },
+                cards: [
+                    { title: '20.000+', desc: 'Tedavi Amaçlı Tıbbi Bitki' },
+                    { title: '%80', desc: 'Gelişmekte Olan Ülkelerde Kullanım' },
+                    { title: '%25', desc: 'Modern İlaç Etken Maddesi' }
+                ]
+            },
+            {
+                tag: 'ÇOKLU ANTİBİYOTİK DİRENCİNE (MDR) KARŞI',
+                title: 'Fenolik & Terpenoid Bileşenlerin 3D Sinerjisi',
+                subtitle: 'Timol, karvakrol ve öjenol gibi moleküller, bakterilerin hücre zarı bütünlüğünü bozarak direnci kırar.',
+                camPos: { x: 1.2, y: 1.5, z: 8.0 },
+                cards: [
+                    { title: 'Timol & Karvakrol', desc: 'Kekik: Hücre zarı bütünlüğünü bozar' },
+                    { title: 'Öjenol', desc: 'Karanfil: Membran geçirgenliğini değiştirir' },
+                    { title: 'Sinnamaldehit', desc: 'Tarçın: Gram-negatif patojenleri inhibe eder' }
+                ]
+            },
+            {
+                tag: 'ENDÜSTRİYEL VE TOPLUMSAL KULLANIM',
+                title: 'Sentetik Katkılara Karşı Doğal Alternatifler',
+                subtitle: 'Karsinojenik risk taşıyan BHA ve BHT yerine gıda, kozmetik ve tarımda bitkisel ekstraktlar kullanılmaktadır.',
+                camPos: { x: -1.0, y: 2.0, z: 8.5 },
+                cards: [
+                    { title: 'Gıda Muhafazası', desc: 'BHA & BHT yerine kalıntısız koruma' },
+                    { title: 'Kozmetik', desc: 'Resveratrol ile kolajen stabilizasyonu' },
+                    { title: 'Tarım & Veteriner', desc: 'Doğal bağışıklık ve biyolojik mücadele' }
+                ]
+            },
+            {
+                tag: 'KLİNİK MİKROBİYOLOJİ STANDARTLARI (CLSI)',
+                title: '3D Kirby-Bauer Disk Difüzyon Testi',
+                subtitle: '0.5 McFarland yoğunluğundaki bakteriler Mueller-Hinton Agar üzerine ekilir ve inhibisyon zonları ölçülür.',
+                camPos: { x: 0, y: 4.5, z: 7.2 },
+                cards: [
+                    { title: 'Kekik (30 mm)', desc: 'S. aureus üzerinde güçlü inhibisyon' },
+                    { title: 'Çörek Otu (31.5 mm)', desc: 'L. monocytogenes üzerinde yüksek etki' },
+                    { title: '0.5 McFarland', desc: '1-2×10⁸ CFU/ml standart inokülum' }
+                ]
+            },
+            {
+                tag: 'KANTİTATİF MİK TAYİNİ',
+                title: 'Sıvı Dilüsyon ve MİK (Minimum İnhibitör Konsantrasyon)',
+                subtitle: 'Katyon ayarlı besiyerlerinde (KAMHB) seri dilüsyon yapılarak üremeyi durduran en düşük doz saptanır.',
+                camPos: { x: 0.5, y: 2.0, z: 8.5 },
+                cards: [
+                    { title: 'KAMHB Besiyeri', desc: 'Ca²⁺ (20-25 mg/L) ve Mg²⁺ (10-12.5 mg/L)' },
+                    { title: '5×10⁵ CFU/ml', desc: 'Standart nihai bakteri yoğunluğu' },
+                    { title: 'MİK Değeri', desc: 'Bulanıklığın olmadığı en düşük konsantrasyon' }
+                ]
+            },
+            {
+                tag: 'BAKTERİSİDAL ETKİ ANALİZİ',
+                title: 'Zamana Bağlı Öldürme (Time-Kill) Kinetiği',
+                subtitle: 'Bakterisidal etki için 24 saatlik süreçte canlı bakteri sayısının %99.9 (≥3 log₁₀) azalması gerekir.',
+                camPos: { x: -0.8, y: 2.2, z: 8.8 },
+                cards: [
+                    { title: '≥3 log₁₀ Azalma', desc: '%99.9 oranında canlı bakteri ölümü' },
+                    { title: 'MBC / MİK ≈ 1', desc: 'Güçlü bakterisidal aktivite göstergesi' },
+                    { title: 'Gots Testi', desc: 'Enzimatik antibiyotik inaktivasyonu tespiti' }
+                ]
+            },
+            {
+                tag: 'BİLİMSEL SONUÇ VE GELECEK VİZYONU',
+                title: 'Geleneksel Bilgiden Modern Bilime',
+                subtitle: 'Tıbbi bitkiler, çoklu antibiyotik direncine karşı sürdürülebilir ve bilimsel temelli çözümler sunmaktadır.',
+                camPos: { x: 0, y: 1.8, z: 8.5 },
+                cards: [
+                    { title: 'Sürdürülebilirlik', desc: 'Antibiyotik direnciyle mücadelede yeni kanal' },
+                    { title: 'Gıda Güvenliği', desc: 'Doğal antioksidan ve antimikrobiyal koruma' },
+                    { title: 'Bilimsel Doğrulama', desc: 'Yerel floranın ekonomik ve tıbbi değeri' }
+                ]
+            }
+        ];
+
+        // --- 2. VİDEO ZAMANLAMA DEĞİŞKENLERİ ---
+        const SCENE_DURATION = 10000; // Her sahne 10 saniye (Toplam 70 saniye)
+        const TOTAL_SCENES = SCENES_DATA.length;
+        const TOTAL_DURATION = SCENE_DURATION * TOTAL_SCENES;
+
+        let isPlaying = false;
+        let currentTime = 0;
+        let lastFrameTime = 0;
+        let currentSceneIndex = -1;
+
+        // DOM Elemanları
+        const container = document.getElementById('video-container');
+        const threeContainer = document.getElementById('three-container');
+        const startOverlay = document.getElementById('start-overlay');
+        const playPauseBtn = document.getElementById('play-pause-btn');
+        const playIcon = document.getElementById('play-icon');
+        const restartBtn = document.getElementById('restart-btn');
+        const progressBar = document.getElementById('progress-bar');
+        const progressTrack = document.getElementById('progress-track');
+        const sceneIndicator = document.getElementById('scene-indicator');
+        const timeDisplay = document.getElementById('time-display');
+        const hudTag = document.getElementById('hud-tag');
+        const hudTitle = document.getElementById('hud-title');
+        const hudSubtitle = document.getElementById('hud-subtitle');
+        const hudCards = document.getElementById('hud-cards');
+        const labelsContainer = document.getElementById('labels-container');
+
+        // --- 3. THREE.JS 3D SAHNE KURULUMU ---
+        let scene, camera, renderer;
+        let sceneGroups = [];
+        let sceneLabels = []; // { obj, el, offsetY, sceneIdx }
+        let bgParticles;
+        let petriZones = [];
+
+        // Fare ile Kamera Kontrolü
+        let isDragging = false;
+        let prevMouse = { x: 0, y: 0 };
+        let targetRot = { x: 0.2, y: 0 };
+
+        function initThree() {
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x020617, 0.045);
+
+            camera = new THREE.PerspectiveCamera(45, w / h, 0.1, 100);
+            camera.position.set(0, 2, 9);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(w, h);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            threeContainer.appendChild(renderer.domElement);
+
+            // Işıklandırma
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+            scene.add(ambientLight);
+
+            const hemiLight = new THREE.HemisphereLight(0x34d399, 0x0f172a, 0.6);
+            scene.add(hemiLight);
+
+            const dirLight = new THREE.DirectionalLight(0x34d399, 1.3);
+            dirLight.position.set(5, 10, 6);
+            scene.add(dirLight);
+
+            const pointLight = new THREE.PointLight(0x38bdf8, 1.2, 25);
+            pointLight.position.set(-6, 4, 5);
+            scene.add(pointLight);
+
+            // Arka Plan 3D Parçacıklar
+            const pGeo = new THREE.BufferGeometry();
+            const pCount = 250;
+            const pPos = new Float32Array(pCount * 3);
+            for (let i = 0; i < pCount * 3; i++) {
+                pPos[i] = (Math.random() - 0.5) * 25;
+            }
+            pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+            const pMat = new THREE.PointsMaterial({ color: 0x10b981, size: 0.08, transparent: true, opacity: 0.6 });
+            bgParticles = new THREE.Points(pGeo, pMat);
+            scene.add(bgParticles);
+
+            build3DScenes();
+
+            // Fare / Dokunmatik Kamera Kontrolleri
+            threeContainer.addEventListener('mousedown', (e) => { isDragging = true; prevMouse = { x: e.clientX, y: e.clientY }; });
+            window.addEventListener('mouseup', () => { isDragging = false; });
+            window.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                const dx = e.clientX - prevMouse.x;
+                const dy = e.clientY - prevMouse.y;
+                targetRot.y += dx * 0.008;
+                targetRot.x = Math.max(-0.5, Math.min(1.0, targetRot.x + dy * 0.008));
+                prevMouse = { x: e.clientX, y: e.clientY };
+            });
+
+            window.addEventListener('resize', onWindowResize);
+            updateHUD(0);
+        }
+
+        function addLabel(obj, text, sceneIdx, offsetY = 0.6) {
+            const el = document.createElement('div');
+            el.className = 'absolute top-0 left-0 px-2 py-0.5 rounded-md bg-slate-900/85 border border-emerald-500/40 text-[10px] sm:text-xs font-semibold text-emerald-300 shadow-md backdrop-blur-sm whitespace-nowrap hidden transition-opacity duration-200';
+            el.textContent = text;
+            labelsContainer.appendChild(el);
+            sceneLabels.push({ obj, el, offsetY, sceneIdx });
+        }
+
+        function build3DScenes() {
+            // SAHNE 0: 3D İstatistik Sütunları ve Taban Izgarası
+            const g0 = new THREE.Group();
+            const grid0 = new THREE.GridHelper(8, 16, 0x10b981, 0x1e293b);
+            grid0.position.y = -1.2;
+            g0.add(grid0);
+
+            const heights = [3.4, 2.6, 1.5];
+            const colors = [0x10b981, 0x34d399, 0x38bdf8];
+            const labels0 = ['20.000+ Tıbbi Bitki', '%80 Geleneksel Kullanım', '%25 İlaç Etken Maddesi'];
+            heights.forEach((ht, i) => {
+                const geo = new THREE.BoxGeometry(0.95, ht, 0.95);
+                const mat = new THREE.MeshStandardMaterial({ color: colors[i], roughness: 0.25, metalness: 0.35 });
+                const mesh = new THREE.Mesh(geo, mat);
+                mesh.position.set((i - 1) * 1.9, ht / 2 - 1.2, 0);
+                g0.add(mesh);
+                addLabel(mesh, labels0[i], 0, ht / 2 + 0.35);
+            });
+            scene.add(g0);
+            sceneGroups.push(g0);
+
+            // SAHNE 1: 3D Molekül Ağı ve Kimyasal Bağlar (Fitokimyasallar)
+            const g1 = new THREE.Group();
+            const molColors = [0x10b981, 0x38bdf8, 0xf59e0b, 0xec4899, 0x8b5cf6, 0x14b8a6];
+            const molNames = ['Timol', 'Karvakrol', 'Öjenol', 'Sinnamaldehit', 'Resveratrol', 'Kateşin'];
+            const atomPositions = [];
+            for (let i = 0; i < 6; i++) {
+                const angle = (i / 6) * Math.PI * 2;
+                const pos = new THREE.Vector3(Math.cos(angle) * 2.2, Math.sin(angle) * 1.3, Math.sin(angle * 2) * 0.9);
+                atomPositions.push(pos);
+                const sphere = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.42, 32, 32),
+                    new THREE.MeshStandardMaterial({ color: molColors[i], roughness: 0.2, metalness: 0.5 })
+                );
+                sphere.position.copy(pos);
+                g1.add(sphere);
+                addLabel(sphere, molNames[i], 1, 0.55);
+
+                // Merkezden atoma kimyasal bağ (silindir)
+                const bondGeo = new THREE.CylinderGeometry(0.05, 0.05, pos.length(), 12);
+                const bondMat = new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.6 });
+                const bond = new THREE.Mesh(bondGeo, bondMat);
+                bond.position.copy(pos.clone().multiplyScalar(0.5));
+                bond.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), pos.clone().normalize());
+                g1.add(bond);
+            }
+            const centerMol = new THREE.Mesh(
+                new THREE.OctahedronGeometry(0.85, 1),
+                new THREE.MeshStandardMaterial({ color: 0x34d399, wireframe: true })
+            );
+            g1.add(centerMol);
+            addLabel(centerMol, 'Sinerjik Etki Merkezi', 1, 1.05);
+            g1.visible = false;
+            scene.add(g1);
+            sceneGroups.push(g1);
+
+            // SAHNE 2: 3D Laboratuvar Ekstraksiyon Erleni & Halkalar
+            const g2 = new THREE.Group();
+            const flaskBody = new THREE.Mesh(
+                new THREE.ConeGeometry(1.4, 2.2, 32, 1, true),
+                new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.35, roughness: 0.1, side: THREE.DoubleSide })
+            );
+            const liquid = new THREE.Mesh(
+                new THREE.ConeGeometry(1.15, 1.4, 32),
+                new THREE.MeshStandardMaterial({ color: 0x10b981, transparent: true, opacity: 0.85, roughness: 0.2 })
+            );
+            liquid.position.y = -0.35;
+            const torus = new THREE.Mesh(
+                new THREE.TorusGeometry(2.1, 0.08, 16, 60),
+                new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.3, metalness: 0.6 })
+            );
+            torus.rotation.x = Math.PI / 2.5;
+            g2.add(flaskBody, liquid, torus);
+            addLabel(flaskBody, 'Ekstraksiyon Erleni', 2, 1.3);
+            addLabel(liquid, 'Uçucu Yağ / Bitkisel Özüt', 2, -0.2);
+            g2.visible = false;
+            scene.add(g2);
+            sceneGroups.push(g2);
+
+            // SAHNE 3: 3D Petri Kabı & Bakteri Kolonileri & İnhibisyon Zonları
+            const g3 = new THREE.Group();
+            const petriBase = new THREE.Mesh(
+                new THREE.CylinderGeometry(2.7, 2.7, 0.32, 48),
+                new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.4, transparent: true, opacity: 0.88 })
+            );
+            g3.add(petriBase);
+
+            const petriWall = new THREE.Mesh(
+                new THREE.TorusGeometry(2.7, 0.09, 16, 48),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.2 })
+            );
+            petriWall.rotation.x = Math.PI / 2;
+            petriWall.position.y = 0.16;
+            g3.add(petriWall);
+
+            // Agar yüzeyinde küçük bakteri kolonileri
+            for (let b = 0; b < 40; b++) {
+                const r = 1.6 + Math.random() * 0.9;
+                const a = Math.random() * Math.PI * 2;
+                const col = new THREE.Mesh(
+                    new THREE.SphereGeometry(0.045, 8, 8),
+                    new THREE.MeshStandardMaterial({ color: 0xd97706 })
+                );
+                col.position.set(Math.cos(a) * r, 0.17, Math.sin(a) * r);
+                g3.add(col);
+            }
+
+            const diskCoords = [
+                { x: -1.0, z: -0.6, color: 0x10b981, maxScale: 2.8, name: 'Kekik (30 mm)' },
+                { x: 1.0, z: -0.5, color: 0x6366f1, maxScale: 3.1, name: 'Çörek Otu (31.5 mm)' },
+                { x: 0.0, z: 1.0, color: 0xf59e0b, maxScale: 2.3, name: 'Karanfil (22 mm)' }
+            ];
+            diskCoords.forEach(dc => {
+                const disk = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.25, 0.25, 0.1, 24),
+                    new THREE.MeshStandardMaterial({ color: dc.color })
+                );
+                disk.position.set(dc.x, 0.21, dc.z);
+                g3.add(disk);
+                addLabel(disk, dc.name, 3, 0.35);
+
+                const zone = new THREE.Mesh(
+                    new THREE.RingGeometry(0.26, 0.45, 32),
+                    new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0.65 })
+                );
+                zone.rotation.x = -Math.PI / 2;
+                zone.position.set(dc.x, 0.18, dc.z);
+                zone.userData = { maxScale: dc.maxScale };
+                g3.add(zone);
+                petriZones.push(zone);
+            });
+            g3.rotation.x = 0.45;
+            g3.visible = false;
+            scene.add(g3);
+            sceneGroups.push(g3);
+
+            // SAHNE 4: 3D Sıvı Dilüsyon Tüpleri (MİK Testi)
+            const g4 = new THREE.Group();
+            const tubeLabels = ['1/2 MİK', '1/4 MİK', 'MİK (Eşik)', '2×MİK', '4×MİK', '8×MİK'];
+            for (let t = 0; t < 6; t++) {
+                const tubeGeo = new THREE.CylinderGeometry(0.22, 0.22, 2.2, 24);
+                const tubeMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.3, roughness: 0.1 });
+                const tube = new THREE.Mesh(tubeGeo, tubeMat);
+                tube.position.set((t - 2.5) * 0.85, 0, 0);
+
+                // Konsantrasyon azaldıkça sıvı rengi açılır/bulanıklaşır
+                const liqColor = t < 3 ? 0x10b981 : 0xf59e0b;
+                const liq = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.18, 0.18, 1.3, 24),
+                    new THREE.MeshStandardMaterial({ color: liqColor, transparent: true, opacity: 0.8 })
+                );
+                liq.position.set((t - 2.5) * 0.85, -0.4, 0);
+                g4.add(tube, liq);
+                addLabel(tube, tubeLabels[t], 4, 1.25);
+            }
+            g4.visible = false;
+            scene.add(g4);
+            sceneGroups.push(g4);
+
+            // SAHNE 5: 3D Time-Kill Azalma Eğrisi Blokları
+            const g5 = new THREE.Group();
+            const killHeights = [3.0, 2.3, 1.5, 0.8, 0.3];
+            const killLabels = ['0. Saat', '3. Saat', '6. Saat', '12. Saat', '24. Saat (%99.9)'];
+            killHeights.forEach((kh, idx) => {
+                const bar = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.65, kh, 0.65),
+                    new THREE.MeshStandardMaterial({ color: idx >= 3 ? 0x10b981 : 0x38bdf8, roughness: 0.3 })
+                );
+                bar.position.set((idx - 2) * 1.15, kh / 2 - 1.2, 0);
+                g5.add(bar);
+                addLabel(bar, killLabels[idx], 5, kh / 2 + 0.3);
+            });
+            g5.visible = false;
+            scene.add(g5);
+            sceneGroups.push(g5);
+
+            // SAHNE 6: 3D Gelecek Vizyonu (Dönen Çift Kristal)
+            const g6 = new THREE.Group();
+            const crystal = new THREE.Mesh(
+                new THREE.IcosahedronGeometry(1.7, 0),
+                new THREE.MeshStandardMaterial({ color: 0x34d399, wireframe: true })
+            );
+            const innerCrystal = new THREE.Mesh(
+                new THREE.IcosahedronGeometry(1.05, 0),
+                new THREE.MeshStandardMaterial({ color: 0x059669, roughness: 0.2, metalness: 0.7 })
+            );
+            g6.add(crystal, innerCrystal);
+            addLabel(crystal, 'Doğal Antimikrobiyal Gelecek', 6, 1.9);
+            g6.visible = false;
+            scene.add(g6);
+            sceneGroups.push(g6);
+        }
+
+        function onWindowResize() {
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            camera.aspect = w / h;
+            camera.updateProjectionMatrix();
+            renderer.setSize(w, h);
+        }
+
+        function updateHUD(index) {
+            if (currentSceneIndex === index) return;
+            currentSceneIndex = index;
+            const data = SCENES_DATA[index];
+            hudTag.textContent = data.tag;
+            hudTitle.textContent = data.title;
+            hudSubtitle.textContent = data.subtitle;
+            sceneIndicator.textContent = `Sahne ${index + 1} / ${TOTAL_SCENES}`;
+
+            hudCards.innerHTML = '';
+            data.cards.forEach(c => {
+                const div = document.createElement('div');
+                div.className = 'bg-slate-900/75 backdrop-blur-md border border-slate-700/60 rounded-xl p-3 shadow-lg';
+                div.innerHTML = `
+                    <div class="text-sm sm:text-base font-bold text-emerald-400">${c.title}</div>
+                    <div class="text-[11px] sm:text-xs text-slate-300 mt-0.5">${c.desc}</div>
+                `;
+                hudCards.appendChild(div);
+            });
+
+            // 3D Sahne görünürlüğünü güncelle
+            sceneGroups.forEach((grp, idx) => {
+                grp.visible = (idx === index);
+            });
+        }
+
+        function formatTime(ms) {
+            const totalSec = Math.floor(ms / 1000);
+            const m = String(Math.floor(totalSec / 60)).padStart(2, '0');
+            const s = String(totalSec % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function togglePlay() {
+            startOverlay.classList.add('hidden');
+            isPlaying = !isPlaying;
+            playIcon.textContent = isPlaying ? '⏸ Duraklat' : '▶ Oynat';
+            if (isPlaying && currentTime >= TOTAL_DURATION) {
+                currentTime = 0;
+            }
+            lastFrameTime = performance.now();
+        }
+
+        function jumpToScene(index) {
+            startOverlay.classList.add('hidden');
+            currentTime = index * SCENE_DURATION;
+            updateHUD(index);
+            if (!isPlaying) {
+                isPlaying = true;
+                playIcon.textContent = '⏸ Duraklat';
+                lastFrameTime = performance.now();
+            }
+        }
+
+        startOverlay.addEventListener('click', togglePlay);
+        playPauseBtn.addEventListener('click', togglePlay);
+        restartBtn.addEventListener('click', () => {
+            currentTime = 0;
+            updateHUD(0);
+            if (!isPlaying) togglePlay();
+        });
+
+        progressTrack.addEventListener('click', (e) => {
+            const rect = progressTrack.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+            currentTime = ratio * TOTAL_DURATION;
+        });
+
+        // --- 4. ANA ANİMASYON DÖNGÜSÜ ---
+        function animate(now) {
+            requestAnimationFrame(animate);
+
+            if (isPlaying) {
+                const dt = now - (lastFrameTime || now);
+                lastFrameTime = now;
+                currentTime += dt;
+                if (currentTime >= TOTAL_DURATION) {
+                    currentTime = TOTAL_DURATION;
+                    isPlaying = false;
+                    playIcon.textContent = '▶ Tekrar Oynat';
+                }
+            } else {
+                lastFrameTime = now;
+            }
+
+            // İlerleme çubuğu & Sahne takibi
+            const progress = (currentTime / TOTAL_DURATION) * 100;
+            progressBar.style.width = `${progress}%`;
+            timeDisplay.textContent = `${formatTime(currentTime)} / ${formatTime(TOTAL_DURATION)}`;
+
+            const sIdx = Math.min(TOTAL_SCENES - 1, Math.floor(currentTime / SCENE_DURATION));
+            const sProg = (currentTime % SCENE_DURATION) / SCENE_DURATION;
+            updateHUD(sIdx);
+
+            // 3D Objelerin Sürekli Animasyonu ve Sinematik Kamera Geçişi
+            bgParticles.rotation.y += 0.0008;
+            const activeData = SCENES_DATA[sIdx];
+            if (activeData && activeData.camPos) {
+                camera.position.x += (activeData.camPos.x - camera.position.x) * 0.04;
+                camera.position.y += (activeData.camPos.y - camera.position.y) * 0.04;
+                camera.position.z += (activeData.camPos.z - camera.position.z) * 0.04;
+                camera.lookAt(0, 0, 0);
+            }
+
+            // 3D Objelerin Üzerindeki Etiketleri Güncelle
+            const w = container.clientWidth;
+            const h = container.clientHeight;
+            const tempV = new THREE.Vector3();
+            sceneLabels.forEach(item => {
+                if (item.sceneIdx !== sIdx) {
+                    item.el.classList.add('hidden');
+                    return;
+                }
+                item.obj.getWorldPosition(tempV);
+                tempV.y += item.offsetY;
+                tempV.project(camera);
+                if (tempV.z > 1) {
+                    item.el.classList.add('hidden');
+                } else {
+                    const x = (tempV.x * 0.5 + 0.5) * w;
+                    const y = (-(tempV.y * 0.5) + 0.5) * h;
+                    item.el.classList.remove('hidden');
+                    item.el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+                }
+            });
+
+            renderer.render(scene, camera);
+        }
+
+        // Başlatma
+        window.onload = function () {
+            initThree();
+            animate(performance.now());
+        };
+    </script>
+</body>
+</html>
